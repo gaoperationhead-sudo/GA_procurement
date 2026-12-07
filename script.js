@@ -470,8 +470,8 @@ function canSeeRecord(record) {
 
 function canEditRecord(record) {
   if (isAdmin()) return true;
-  const isOwner = cleanEmail(record.createdByEmail) === cleanEmail(currentUser.email);
-  return isOwner && record.type === "PR" && record.approval?.status === "revised";
+  if (isApprover()) return false;
+  return canSeeRecord(record);
 }
 
 function visibleRecords() {
@@ -730,11 +730,11 @@ function baseForm(type, config) {
           <input name="finance" value="${FIXED_SIGNERS.finance}" readonly required>
         </div>
         <div class="field">
-          <label>General Manager</label>
+          <label>Direktur</label>
           <input name="generalManager" value="${FIXED_SIGNERS.generalManager}" readonly>
         </div>
         <div class="field">
-          <label>Direksi</label>
+          <label>Direktur Utama</label>
           <input name="director" value="${FIXED_SIGNERS.director}" readonly>
         </div>
       </div>
@@ -926,6 +926,44 @@ function applySigners(form) {
   if (form.elements.finance) form.elements.finance.value = FIXED_SIGNERS.finance;
   if (form.elements.generalManager) form.elements.generalManager.value = FIXED_SIGNERS.generalManager;
   if (form.elements.director) form.elements.director.value = FIXED_SIGNERS.director;
+}
+
+function syncLinkedPaymentRequests(sourceRecord) {
+  if (!sourceRecord || !["PO", "CAR", "SPK"].includes(sourceRecord.type)) return false;
+  let changed = false;
+  state.records.forEach(record => {
+    if (record.type !== "PR" || record.sourceId !== sourceRecord.id) return;
+    record.requestor = sourceRecord.requestor || record.requestor;
+    record.rank = sourceRecord.rank || record.rank;
+    record.costCenter = sourceRecord.costCenter || record.costCenter;
+    record.department = sourceRecord.department || record.department;
+    record.location = sourceRecord.location || record.location;
+    record.currency = sourceRecord.currency || record.currency;
+    record.exchangeRate = sourceRecord.exchangeRate || 1;
+    record.description = sourceRecord.description || record.description;
+    record.subject = sourceRecord.subject || sourceRecord.description || record.subject;
+    record.vendor = sourceRecord.vendor || record.vendor;
+    if (sourceRecord.vendor) {
+      record.payee = sourceRecord.vendor;
+      const vendor = state.vendors.find(item => item.name === sourceRecord.vendor);
+      if (vendor) {
+        record.bank = vendor.bank || record.bank;
+        record.account = vendor.account || record.account;
+      }
+    }
+    record.ppn = Number(sourceRecord.ppn || 0);
+    record.pph = Number(sourceRecord.pph || 0);
+    record.items = (sourceRecord.items || []).map(item => ({
+      ...item,
+      payment: paymentRequestAmount(item),
+      realization: undefined
+    }));
+    record.total = totalItems(record.items, "normal") + record.ppn - record.pph;
+    record.sourceRegister = sourceRecord.register;
+    record.updatedAt = new Date().toISOString();
+    changed = true;
+  });
+  return changed;
 }
 
 function vendorPickerField(name, label, placeholder) {
@@ -1333,6 +1371,7 @@ function handleSubmit(event) {
   } else {
     state.records.unshift(record);
   }
+  syncLinkedPaymentRequests(record);
 
   saveState();
   rebuildReferenceForms();
@@ -2320,8 +2359,8 @@ function signatureBlock(record) {
     ["User yang Mengajukan", record.requestor, record.rank, ""],
     [`Department Head ${departmentLabel}`, record.deptHead || DEPARTMENT_HEADS[record.department] || "", departmentLabel, stepStatus("deptHead")],
     ["Finance", record.finance || FIXED_SIGNERS.finance, "Finance", stepStatus("finance")],
-    ["General Manager", record.generalManager, "General Manager", stepStatus("generalManager")],
-    ["Direksi", record.director, "Direksi", ""]
+    ["Direktur", record.generalManager, "Direktur", stepStatus("generalManager")],
+    ["Direktur Utama", record.director, "Direktur Utama", ""]
   ];
   return `<div class="signature-grid">
     ${signatures.map(([role, name, rank, status]) => `
