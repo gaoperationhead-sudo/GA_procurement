@@ -23,12 +23,12 @@ const FIXED_SIGNERS = {
 const APPROVAL_STEPS = [
   { key: "deptHead", label: "Department Head" },
   { key: "finance", label: "Finance" },
-  { key: "generalManager", label: "General Manager" }
+  { key: "generalManager", label: "Direktur" }
 ];
 const APPROVAL_STATUS_LABELS = {
   pending_deptHead: "Menunggu Department Head",
   pending_finance: "Menunggu Finance",
-  pending_generalManager: "Menunggu General Manager",
+  pending_generalManager: "Menunggu Direktur",
   approved: "Approved",
   rejected: "Rejected",
   revised: "Revise"
